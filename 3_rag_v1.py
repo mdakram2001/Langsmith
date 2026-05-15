@@ -4,6 +4,7 @@ import os
 from dotenv import load_dotenv
 from langchain_community.document_loaders import PyPDFLoader
 from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_huggingface import ChatHuggingFace, ChatHuggingFace, HuggingFaceEndpoint, HuggingFaceEndpoint, HuggingFaceEndpointEmbeddings
 from langchain_openai import OpenAIEmbeddings, ChatOpenAI
 from langchain_community.vectorstores import FAISS
 from langchain_core.prompts import ChatPromptTemplate
@@ -24,8 +25,14 @@ docs = loader.load()  # one Document per page
 splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)
 splits = splitter.split_documents(docs)
 
-# 3) Embed + index
-emb = OpenAIEmbeddings(model="text-embedding-3-small")
+# 3) Embed + index --> Added HuggingFaceEndpointEmbeddings for embedding instead of OpenAIEmbeddings
+emb = HuggingFaceEndpointEmbeddings(
+	model="sentence-transformers/all-MiniLM-L6-v2",
+	task="feature-extraction",
+    provider="hf-inference"
+)
+
+# emb = OpenAIEmbeddings(model="text-embedding-3-small")
 vs = FAISS.from_documents(splits, emb)
 retriever = vs.as_retriever(search_type="similarity", search_kwargs={"k": 4})
 
@@ -36,7 +43,12 @@ prompt = ChatPromptTemplate.from_messages([
 ])
 
 # 5) Chain
-llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+model = HuggingFaceEndpoint(
+    repo_id="openai/gpt-oss-120b",
+    task="text-generation"
+)
+llm = ChatHuggingFace(llm=model)
+# llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
 def format_docs(docs): return "\n\n".join(d.page_content for d in docs)
 
 parallel = RunnableParallel({
