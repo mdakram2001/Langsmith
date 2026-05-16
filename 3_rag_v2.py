@@ -7,11 +7,14 @@ from langsmith import traceable  # <-- key import
 
 from langchain_community.document_loaders import PyPDFLoader
 from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_huggingface import ChatHuggingFace, ChatHuggingFace, HuggingFaceEndpoint, HuggingFaceEndpoint, HuggingFaceEndpointEmbeddings
 from langchain_openai import OpenAIEmbeddings, ChatOpenAI
 from langchain_community.vectorstores import FAISS
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnableParallel, RunnablePassthrough, RunnableLambda
 from langchain_core.output_parsers import StrOutputParser
+
+os.environ['LANGCHAIN_PROJECT'] = "ragV2_pdf_demo"  # <-- set your project name here, or in .env
 
 # --- LangSmith env (make sure these are set) ---
 # LANGCHAIN_TRACING_V2=true
@@ -23,27 +26,32 @@ load_dotenv()
 PDF_PATH = "islr.pdf"  # change to your file
 
 # ---------- traced setup steps ----------
-@traceable(name="load_pdf")
+@traceable(name="load_pdf", tags=['pdf', 'loader'], metadata={"file": PDF_PATH, "loader": "PyPDFLoader"})
 def load_pdf(path: str):
     loader = PyPDFLoader(path)
     return loader.load()  # list[Document]
 
-@traceable(name="split_documents")
+@traceable(name="split_documents", tags=['pdf', 'splitter'], metadata={"file": PDF_PATH, "chunk_size": 1000, "chunk_overlap": 150})
 def split_documents(docs, chunk_size=1000, chunk_overlap=150):
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=chunk_size, chunk_overlap=chunk_overlap
     )
     return splitter.split_documents(docs)
 
-@traceable(name="build_vectorstore")
+@traceable(name="build_vectorstore", tags=['pdf', 'vectorstore'], metadata={"file": PDF_PATH, "embedding_model": "HuggingFaceEndpointEmbeddings"})
 def build_vectorstore(splits):
-    emb = OpenAIEmbeddings(model="text-embedding-3-small")
+    # emb = OpenAIEmbeddings(model="text-embedding-3-small")
+    emb = HuggingFaceEndpointEmbeddings(
+	model="sentence-transformers/all-MiniLM-L6-v2",
+	task="feature-extraction",
+    provider="hf-inference"
+    )
     # FAISS.from_documents internally calls the embedding model:
     vs = FAISS.from_documents(splits, emb)
     return vs
 
 # You can also trace a “setup” umbrella span if you want:
-@traceable(name="setup_pipeline")
+@traceable(name="setup_pipeline", tags=['pdf', 'setup'], metadata={"file": PDF_PATH})
 def setup_pipeline(pdf_path: str):
     docs = load_pdf(pdf_path)
     splits = split_documents(docs)
@@ -51,7 +59,12 @@ def setup_pipeline(pdf_path: str):
     return vs
 
 # ---------- pipeline ----------
-llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+# llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+model = HuggingFaceEndpoint(
+    repo_id="openai/gpt-oss-120b",
+    task="text-generation"
+)
+llm = ChatHuggingFace(llm=model)
 
 prompt = ChatPromptTemplate.from_messages([
     ("system", "Answer ONLY from the provided context. If not found, say you don't know."),

@@ -11,7 +11,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnableParallel, RunnablePassthrough, RunnableLambda
 from langchain_core.output_parsers import StrOutputParser
 
-os.environ['LANGCHAIN_PROJECT'] = "rag1-pdf-demo"
+os.environ['LANGCHAIN_PROJECT'] = "ragV1-pdf-demo"
 
 load_dotenv()  # expects OPENAI_API_KEY in .env
 

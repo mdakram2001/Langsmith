@@ -6,6 +6,7 @@ import hashlib
 from pathlib import Path
 from dotenv import load_dotenv
 
+from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint, HuggingFaceEndpointEmbeddings
 from langsmith import traceable
 
 from langchain_community.document_loaders import PyPDFLoader
@@ -21,6 +22,7 @@ load_dotenv()
 PDF_PATH = "islr.pdf"  # change to your file
 INDEX_ROOT = Path(".indices")
 INDEX_ROOT.mkdir(exist_ok=True)
+os.environ['LANGCHAIN_PROJECT'] = "ragV4_pdf_demo" 
 
 # ----------------- helpers (traced) -----------------
 @traceable(name="load_pdf")
@@ -36,7 +38,13 @@ def split_documents(docs, chunk_size=1000, chunk_overlap=150):
 
 @traceable(name="build_vectorstore")
 def build_vectorstore(splits, embed_model_name: str):
-    emb = OpenAIEmbeddings(model=embed_model_name)
+    # emb = OpenAIEmbeddings(model=embed_model_name)
+    emb = HuggingFaceEndpointEmbeddings(
+	# model="sentence-transformers/all-MiniLM-L6-v2",
+    model=embed_model_name,
+	task="feature-extraction",
+    provider="hf-inference"
+    )
     return FAISS.from_documents(splits, emb)
 
 # ----------------- cache key / fingerprint -----------------
@@ -61,7 +69,13 @@ def _index_key(pdf_path: str, chunk_size: int, chunk_overlap: int, embed_model_n
 # ----------------- explicitly traced load/build runs -----------------
 @traceable(name="load_index", tags=["index"])
 def load_index_run(index_dir: Path, embed_model_name: str):
-    emb = OpenAIEmbeddings(model=embed_model_name)
+    # emb = OpenAIEmbeddings(model=embed_model_name)
+    emb = HuggingFaceEndpointEmbeddings(
+	# model="sentence-transformers/all-MiniLM-L6-v2",
+    model=embed_model_name,
+	task="feature-extraction",
+    provider="hf-inference"
+    )
     return FAISS.load_local(
         str(index_dir),
         emb,
@@ -88,7 +102,7 @@ def load_or_build_index(
     pdf_path: str,
     chunk_size: int = 1000,
     chunk_overlap: int = 150,
-    embed_model_name: str = "text-embedding-3-small",
+    embed_model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
     force_rebuild: bool = False,
 ):
     key = _index_key(pdf_path, chunk_size, chunk_overlap, embed_model_name)
@@ -100,7 +114,12 @@ def load_or_build_index(
         return build_index_run(pdf_path, index_dir, chunk_size, chunk_overlap, embed_model_name)
 
 # ----------------- model, prompt, and pipeline -----------------
-llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+# llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+model = HuggingFaceEndpoint(
+    repo_id="openai/gpt-oss-120b",
+    task="text-generation"
+)
+llm = ChatHuggingFace(llm=model)
 
 prompt = ChatPromptTemplate.from_messages([
     ("system", "Answer ONLY from the provided context. If not found, say you don't know."),
@@ -111,7 +130,7 @@ def format_docs(docs):
     return "\n\n".join(d.page_content for d in docs)
 
 @traceable(name="setup_pipeline", tags=["setup"])
-def setup_pipeline(pdf_path: str, chunk_size=1000, chunk_overlap=150, embed_model_name="text-embedding-3-small", force_rebuild=False):
+def setup_pipeline(pdf_path: str, chunk_size=1000, chunk_overlap=150, embed_model_name="sentence-transformers/all-MiniLM-L6-v2", force_rebuild=False):
     return load_or_build_index(
         pdf_path=pdf_path,
         chunk_size=chunk_size,
@@ -126,7 +145,7 @@ def setup_pipeline_and_query(
     question: str,
     chunk_size: int = 1000,
     chunk_overlap: int = 150,
-    embed_model_name: str = "text-embedding-3-small",
+    embed_model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
     force_rebuild: bool = False,
 ):
     vectorstore = setup_pipeline(pdf_path, chunk_size, chunk_overlap, embed_model_name, force_rebuild)

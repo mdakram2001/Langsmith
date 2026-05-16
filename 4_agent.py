@@ -1,8 +1,12 @@
+from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint
 from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
 import requests
 from langchain_community.tools import DuckDuckGoSearchRun
-from langchain.agents import create_react_agent, AgentExecutor
+from langchain_classic 
+# from langchain.agents import create_react_agent, AgentExecutor
+from langchain.agents import create_agent
+from langchain_core.agents import AgentAction
 from langchain import hub
 from dotenv import load_dotenv
 
@@ -11,7 +15,7 @@ load_dotenv()
 search_tool = DuckDuckGoSearchRun()
 
 @tool
-def get_weather_data(city: str) -> str:
+def get_weather_data(city: str):
   """
   This function fetches the current weather data for a given city
   """
@@ -21,13 +25,18 @@ def get_weather_data(city: str) -> str:
 
   return response.json()
 
-llm = ChatOpenAI()
+# llm = ChatOpenAI()
+model = HuggingFaceEndpoint(
+    repo_id="openai/gpt-oss-120b",
+    task="text-generation"
+)
+llm = ChatHuggingFace(llm=model)
 
 # Step 2: Pull the ReAct prompt from LangChain Hub
 prompt = hub.pull("hwchase17/react")  # pulls the standard ReAct agent prompt
 
 # Step 3: Create the ReAct agent manually with the pulled prompt
-agent = create_react_agent(
+agent = create_agent(
     llm=llm,
     tools=[search_tool, get_weather_data],
     prompt=prompt
